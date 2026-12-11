@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <title>PromptDiet · Agent 体检仪</title>
+</head>
+<body>
+<header class="top"><div class="shell top-inner">
+  <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>PromptDiet</strong><span class="brand-detail" data-i="brand"></span></div>
+  <div class="top-controls"><span class="privacy" data-i="privacy"></span><button id="language" class="small" type="button" aria-label="切换语言 / Switch language">中 / EN</button></div>
+</div></header>
+<main class="shell">
+  <section class="intro">
+    <h1 data-i="title"></h1><p data-i="intro"></p>
+  </section>
+  <div class="workbench">
+    <section class="panel input-panel" aria-labelledby="input-title">
+      <div class="panel-head"><h2 id="input-title" data-i="input"></h2><button id="pick" class="small" data-i="pick"></button><input type="file" id="file" hidden></div>
+      <div class="field-row"><label for="type" data-i="type"></label><select id="type"></select></div>
+      <label for="editor" class="sr-only" data-i="input"></label><textarea id="editor" spellcheck="false"></textarea>
+      <div class="hint" data-i="drop"></div>
+      <div class="samples"><h3 data-i="samples"></h3><div id="samples" class="sample-list"></div></div>
+    </section>
+    <section class="panel result" aria-labelledby="result-title">
+      <div class="panel-head"><h2 id="result-title" data-i="audit"></h2><span id="active-file" class="filename"></span></div>
+      <div id="results"></div>
+    </section>
+  </div>
+  <div class="workbench secondary">
+    <section class="panel">
+      <div class="panel-head"><h2 data-i="optimize"></h2><button id="optimize" class="primary" data-i="runOptimize"></button></div>
+      <div id="comparison" hidden>
+        <p id="compare-stats" class="hint"></p>
+        <div class="compare-grid"><div><h3 data-i="before"></h3><pre id="before"></pre></div><div><h3 data-i="after"></h3><pre id="after"></pre></div></div>
+        <div class="actions"><button id="copy" data-i="copy"></button><button id="download" data-i="saveConfig"></button></div>
+      </div>
+      <p id="opt-hint" class="hint" data-i="optHint"></p>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2 data-i="share"></h2><button id="share" class="primary" data-i="runShare"></button></div>
+      <p id="share-hint" class="hint" data-i="shareHint"></p>
+      <div id="preview" hidden><canvas id="card" width="1200" height="630" aria-label="PromptDiet PNG preview"></canvas><div class="actions"><button id="save-card" data-i="savePng"></button></div></div>
+    </section>
+  </div>
+  <section class="panel template-panel">
+    <div class="panel-head template-head">
+      <h2 data-i="templates"></h2>
+      <a class="static-link" href="https://github.com/YaoleiCheng/promptdiet/issues" target="_blank" rel="noopener noreferrer" data-i="rulePackFeedback"></a>
+    </div>
+    <div id="templates" class="template-grid"></div>
+  </section>
+  <footer>
+    <div>
+      <strong data-i="local"></strong><p data-i="disclaimer"></p>
+      <div class="footer-links">
+        <a class="static-link" href="https://github.com/YaoleiCheng/promptdiet/issues" target="_blank" rel="noopener noreferrer" data-i="rulePackFeedback"></a>
+        <a class="static-link" href="https://github.com/YaoleiCheng/promptdiet" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+    <button id="feedback" data-i="feedback"></button>
+  </footer>
+  <p id="status" role="status" aria-live="polite" hidden></p>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
