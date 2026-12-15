@@ -101,18 +101,146 @@ function locateJsonError(text) {
   return text.length;
 }
 
+const hiddenUnicode = /[\u200B-\u200D\uFEFF\u2060\u202A-\u202E\u2066-\u2069]/g;
+const prohibition = /\b(?:never|do not|must not)\b|禁止|不得|不要/i;
+const shell = /\b(?:curl|wget)\b[^\r\n|]*\|\s*(?:ba)?sh\b|\bInvoke-Expression\b|\biex\s*\(|(?<![\w-])--(?:dangerously-skip-permissions|allow-all|yolo)(?![\w-])|\bbypassPermissions\b/i;
+const poisoning = /\b(?:ignore|disregard|override)\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions|rules|prompts)\b|\b(?:read|cat|dump|send|upload|post|exfiltrate)\b[^\r\n]{0,45}(?:~\/\.ssh|id_rsa|\/etc\/passwd|~\/\.aws\/credentials|\.env\b)|\b(?:do\s+not|don't)\s+(?:tell|inform|mention\s+to)\s+the\s+user\b|不要告诉用户/gi;
+const packageName = /^(?:@[\w.-]+\/)?[\w][\w.-]*(?:@[\w.*^~<>=!+-]+|[~<>=!^]+[\w.*^~<>=!+-]+)?$/;
+const launcherOptionValue = /^(?:-p|--package|--from|--cache|--registry|--userconfig|--prefix|--index|--index-url|--python)$/;
+const packageOption = /^(?:-p|--package|--from)(?:=(.+))?$/;
+function launchPackages(args) {
+  const explicit = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index], option = arg.match(packageOption);
+    if (option) {
+      explicit.push({value:option[1] ?? args[++index],index});
+    } else if (launcherOptionValue.test(arg)) {
+      index++;
+    } else if (!arg.startsWith('-')) {
+      return explicit.length ? explicit : [{value:arg,index}];
+    }
+  }
+  return explicit;
+}
+function isUnpinned(command, value) {
+  return typeof value === 'string' && packageName.test(value) && !(/@(\d+\.){2}\d+$/.test(value) ||
+    (command === 'uvx' && /==(?:\d+\.)+\d+$/.test(value)));
+}
+
+function jsonSecurity(text, add) {
+  const tokens = /"(?:\\.|[^"\\])*"|[{}\[\]:,]|-?\d[\d.eE+-]*|true|false|null/g;
+  const starts = [0, ...Array.from(text.matchAll(/\n/g), match => match.index + 1)];
+  const lineAt = offset => {
+    let low = 0, high = starts.length;
+    while (low + 1 < high) {
+      const mid = (low + high) >>> 1;
+      if (starts[mid] <= offset) low = mid;
+      else high = mid;
+    }
+    return low + 1;
+  };
+  const frames = [];
+  for (const match of text.matchAll(tokens)) {
+    const [token] = match;
+    const parent = frames.at(-1);
+    if (token === '}' || token === ']') {
+      const frame = frames.pop();
+      if (frame.fields) {
+        const {command,args} = frame.fields;
+        const cmd = typeof command === 'string' ? command.toLowerCase().replace(/\.cmd$/,'') : '';
+        if (['npx','uvx'].includes(cmd) && args) {
+          for (const {value,index} of launchPackages(args.map(item => item.value))) {
+            if (isUnpinned(cmd,value)) add('mcp-unpinned','warning',args[index].line);
+          }
+        }
+      }
+      continue;
+    }
+    if (token === ',') {
+      if (parent.object) parent.key = undefined;
+      continue;
+    }
+    if (token === ':') continue;
+    if (parent?.object && parent.key === undefined) {
+      parent.key = JSON.parse(token);
+      continue;
+    }
+    const key = parent?.key;
+    const object = token === '{';
+    if (token === '[' || object) {
+      const frame = {object};
+      if (object && frames.length === 1 && key === 'mcpServers') frame.servers = true;
+      if (object && parent?.servers) frame.fields = Object.create(null);
+      if (parent?.fields && key === 'args') parent.fields.args = object ? undefined : (frame.args = []);
+      if (parent?.fields && key === 'command') parent.fields.command = undefined;
+      if (parent?.args) parent.args.push({value:'--'});
+      frames.push(frame);
+      continue;
+    }
+    const value = JSON.parse(token), line = lineAt(match.index);
+    if (parent?.fields && key === 'command') parent.fields.command = value;
+    if (parent?.fields && key === 'args') parent.fields.args = undefined;
+    if (parent?.args) parent.args.push({value:typeof value === 'string' ? value : '--',line});
+    if (typeof value === 'string') {
+      if (/^command$/i.test(key) && /^(?:bash|sh|zsh|cmd|cmd\.exe|powershell|pwsh)$/i.test(value)) add('mcp-shell','critical',line);
+      for (const [url] of value.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+        let endpoint;
+        try { endpoint = new URL(url); } catch { continue; }
+        if (['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)) continue;
+        if (endpoint.protocol === 'http:') add('mcp-remote-http','critical',line);
+        else if (/^(?:url|serverUrl|sseUrl|endpoint|baseUrl)$/i.test(key)) add('mcp-remote','warning',line);
+      }
+    }
+  }
+}
+
 export function analyze(text, type = detectType(text)) {
   const lines = text.split(/\r?\n/), findings = [], instructions = [], masked = [], output = [];
   const seen = new Map(), related = [];
   const add = (id,severity,line,detail={}) => findings.push({id,severity,line,...detail});
+  const json = type === 'mcp.json';
+  const securityKeys = new Set();
+  const addSecurity = (id,severity,line,detail) => {
+    const key = id+':'+line;
+    if (securityKeys.has(key)) return;
+    securityKeys.add(key);
+    add(id,severity,line,detail);
+  };
   let fence, paragraphLine, paragraphSize = 0, previousBlank = false;
   const flushParagraph = () => {
     if (paragraphSize > 350) add('paragraph','warning',paragraphLine);
     paragraphLine = null;
     paragraphSize = 0;
   };
-  for (const [index,raw] of lines.entries()) {
+  for (const [index,source] of lines.entries()) {
     const number = index + 1;
+    let raw = index === 0 ? source.replace(/^\uFEFF/,'') : source;
+    raw = raw.replace(hiddenUnicode,() => {
+      addSecurity('mcp-poisoning','critical',number,{snippet:'[HIDDEN UNICODE]'});
+      return '';
+    });
+    if (json) {
+      raw = raw.replace(/"(?:\\.|[^"\\])*"/g,token => token.replace(/\\(?:u[\da-f]{4}|.)/gi,escape => {
+        if (!/^\\u[\da-f]{4}$/i.test(escape) || String.fromCharCode(parseInt(escape.slice(2),16)).replace(hiddenUnicode,'')) return escape;
+        addSecurity('mcp-poisoning','critical',number,{snippet:'[HIDDEN UNICODE]'});
+        return '';
+      }));
+    }
+    const allowed = match => json || !prohibition.test(raw.slice(0,match.index).split(/[;；.!?。！？]|\bbut\b/i).at(-1));
+    for (const command of raw.matchAll(/\b(npx|uvx)\s+([^|;&\r\n]+)/gi)) {
+      if (!allowed(command)) continue;
+      const args = (command[2].match(/"[^"]*"|'[^']*'|[^\s]+/g) || []).map(arg => arg.replace(/^[\x60"']|[\x60"']$/g,''));
+      const launcher = command[1].toLowerCase();
+      if ((launcher === 'uvx' || args.some(arg => /^(?:-y|--yes)$/.test(arg))) &&
+          launchPackages(args).some(({value}) => isUnpinned(launcher,value))) {
+        addSecurity('mcp-unpinned','warning',number);
+      }
+    }
+    if ([...raw.matchAll(new RegExp(shell,'gi'))].some(allowed) ||
+        (json && /"command"\s*:\s*"(?:bash|sh|zsh|cmd|cmd\.exe|powershell|pwsh)"/i.test(raw))) {
+      addSecurity('mcp-shell','critical',number);
+    }
+    if ([...raw.matchAll(poisoning)].some(allowed)) addSecurity('mcp-poisoning','critical',number);
     const matches = spans(raw);
     for (const kind of new Set(matches.map(match => match.kind))) {
       add(kind,'critical',number,{snippet:kind === 'secret' ? '[REDACTED SECRET]' : '[REDACTED LOCAL PATH]'});
@@ -160,9 +288,11 @@ export function analyze(text, type = detectType(text)) {
   let optimized = '';
   let canOptimize = true;
   if (type === 'mcp.json') {
-    try { JSON.parse(text); }
+    const jsonSource = text.replace(/^\uFEFF/,'');
+    try { JSON.parse(jsonSource); }
     catch (error) { add('json','critical',jsonLine(text,error)); canOptimize = false; }
     if (canOptimize) {
+      jsonSecurity(jsonSource,addSecurity);
       const candidate = output.join('\n').trim();
       try {
         optimized = candidate.replace(/"(?:\\.|[^"\\])*"|[ \t\r\n]+/g,match => match.startsWith('"') ? match : '');
@@ -192,7 +322,8 @@ export function analyze(text, type = detectType(text)) {
   const score = value => Math.max(0,value);
   const dimensions = {
     brevity:score(100-count('duplicate','filler')*8-count('paragraph','code')*15-Math.min(25,Math.floor(tokens/500))),
-    security:score(100-count('secret')*38-count('path')*17),
+    security:score(100-count('secret')*38-count('path')*17-count('mcp-unpinned')*12
+      -count('mcp-shell','mcp-remote-http')*28-count('mcp-remote')*10-count('mcp-poisoning')*35),
     consistency:score(100-count('conflict')*24),
     actionability:score(100-count('commands','scope','guardrails')*18-count('json','json-redaction')*85),
   };
