@@ -1,33 +1,37 @@
-# PromptDiet v1.1 · Agent 体检仪
+# PromptDiet · Agent 体检仪
 
-PromptDiet 是一个本地静态工具，用于检查 AGENTS.md、CLAUDE.md、DESIGN.md、.cursorrules、SKILL.md 和 mcp.json。配置读取、诊断、精简、复制和 PNG 渲染均在浏览器内完成。页面只从本机加载静态源码，运行时无外部请求，无上传、持久化或遥测。
+[在线体验 / Try PromptDiet](https://yaoleicheng.github.io/promptdiet/) · [Issue #1 投票 / Vote](https://github.com/YaoleiCheng/promptdiet/issues/1) · MIT 免费开源 / MIT-licensed open source
 
-## 打开原型
+![PromptDiet offline audit demo](./demo.gif)
 
-在本目录启动仅绑定回环地址的静态服务，然后访问 http://127.0.0.1:8080/。例如有 Python 3 时可运行：
+## 功能 / Features
 
-    python -m http.server 8080 --bind 127.0.0.1
+- **可验证的 100% 离线体检，零上传。** 页面加载静态资源后，所有分析和导出均在浏览器完成。严格 CSP `connect-src 'none'`。可打开 DevTools 的 Network 面板观察操作，或加载页面后断网试用。  
+  **Verifiable 100% offline audit, zero uploads.** After the static page assets load, all analysis and export run in the browser. The page enforces CSP `connect-src 'none'`. Watch DevTools Network during an audit, or go offline after loading the page.
+- **四类 MCP / Skill 安全规则。** 检查未锁版本的包、高危 Shell 与权限绕过、远程 MCP 端点、隐藏 Unicode 与可疑提示词。诊断和对照遮盖凭据与本机路径，互斥规则标出双方行号。  
+  **Four MCP / Skill rule categories.** Detect unpinned packages, risky shell commands and permission bypasses, remote MCP endpoints, and hidden Unicode or suspicious prompts. Findings and comparisons mask credentials and local paths. Conflicts show both source line numbers.
+- **可审阅的一键瘦身。** 对照原稿和精简稿再导出，合法的 `mcp.json` 精简后仍是合法 JSON。分享卡在本地生成，尺寸为 1200×630 PNG。  
+  **Reviewable one-click cleanup.** Compare original and optimized text before export. Valid `mcp.json` stays valid JSON. Generate a 1200×630 PNG share card locally.
+- **四个样例与三套精简模板。** 试用 `CLAUDE.md`、`mcp.json`、`SKILL.md`、`AGENTS.md`，或从模板开始。  
+  **Four examples and three starter templates.** Try `CLAUDE.md`, `mcp.json`, `SKILL.md`, or `AGENTS.md`, or start from a template.
 
-浏览器通过本机 HTTP 加载 ES Modules。当前加载方式需要本地静态服务，直接双击 index.html 会受到浏览器对 file URL 的模块加载限制。Node 22 验收脚本自带仅监听回环地址的临时服务。
+## 方法与边界 / Method and limits
 
-粘贴、选择或拖入单个文件即可分析。可手动覆盖类型，也可用四个演示样例或三套模板试用。精简之后先检查对照，再复制或下载结果。JSON 导出需要原始配置语法合法。分享卡含文件名和统计，匿名摘要只含配置类型与统计。
+Token 数量采用本地字符和词长启发式公式，各模型的实际计数可能不同。静态检查仅供参考，不能替代沙箱隔离或正式安全审计。  
+Token counts use a local character and word-length heuristic and can differ from model tokenizers. Static findings are advisory. Use sandbox isolation and formal security audits where required.
 
-## 诊断方法
+## 本地运行 / Run locally
 
-- Token 估算按汉字约 1.3 Token、非汉字字母或数字词每四字符约一 Token（每词最少一 Token）、标点和符号约 0.6 Token 计数后向上取整。200K 比例以 200,000 为分母。千轮估算按原始配置每轮加载一次计算。
-- 四维加权为精简度 23%、安全性 34%、一致性 25%、可执行性 18%。总分 90、75、60 分分别对应 A、B、C 的下界。
-- 规则检测覆盖常见凭据、路径和互斥表达。相似规则只提示，自动去重限于文本相同的规则。长段落、长代码块和冲突请人工处理。占位符需要按实际客户端的环境变量支持情况手动配置。
-- v1.1 检查未锁版本的 MCP 包、高危 Shell 和权限绕过、远程 MCP 端点，以及隐藏字符和提示词劫持线索。非文件首部的隐藏控制字符会在精简时清除。可疑指令行需人工核查并手动移除。
-- 对照的原文列会遮盖命中的敏感值。编辑器仍保留用户输入，便于本机修改。体检是启发式检查，结果仅供参考，不替代正式安全审计。
+```sh
+python -m http.server 8080 --bind 127.0.0.1
+```
 
-## 受管验收
+打开 / Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/).
 
-    powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\SideHustle\infra\runner\run-managed.ps1 -FilePath C:\SideHustle\workspace\scripts\verify_exp_agent_config_audit.ps1 -WorkingDirectory C:\SideHustle\workspace
+## 免费规则包投票 / Vote for a free rule pack
 
-验收使用指定的 Node 22 和受管的独立无头 Chrome。报告、桌面与移动端截图以及双语分享卡输出到 verification/。移动截图以 2× 像素密度保存。
+在 [GitHub Issue #1](https://github.com/YaoleiCheng/promptdiet/issues/1) 留言 A、B 或 C。 Comment with A, B, or C in the issue.
 
-## 传播卡片
-
-    powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\SideHustle\infra\runner\run-managed.ps1 -FilePath C:\SideHustle\workspace\scripts\render_promptdiet_dist_cards.ps1 -WorkingDirectory C:\SideHustle\workspace
-
-五张 PNG、HTML/CSS 模板和渲染清单均位于 distribution-2026-12-15/。渲染器从引擎和内置样例读取评分、Token 和诊断统计，并在清单中记录计算快照和每张图的验收结果。
+- **A** · Claude Code + MCP
+- **B** · Cursor + Monorepo
+- **C** · Codex + 团队规范 / Team conventions
