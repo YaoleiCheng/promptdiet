@@ -1,7 +1,16 @@
-import {analyze, detectType} from './engine.js';
+import {analyze, detectType, isJsonType} from './engine.js';
 import {samples, templates} from './samples.js';
 
 const copyText = {
+  clear:['清空','Clear'],
+  demo:['当前已载入演示样例 · 直接粘贴、拖入本地文件或点「清空」检查你的配置','Demo loaded · Paste, drop a local file, or click Clear to audit your own config'],
+  copyMarkdown:['复制 Markdown 对比摘要','Copy Markdown summary'],
+  optCta:['想要更完整的垂直规则包？查看下方免费规则包投票（A / B / C）↓','Want deeper stack-specific rule packs? Vote A / B / C below ↓'],
+  voteTitle:['下一套免费深度规则包 · 投票决定先做哪套','Vote the next free rule pack'],
+  voteIntro:['MIT 免费开源，按 GitHub Issue #1 票数优先整理发布。复制纯匿名投票摘要（不含任何源码、凭据或文件名）后前往留言即可。','MIT-licensed and free. Packs are prioritized by GitHub Issue #1 votes. Copy an anonymous vote note (no source, secrets or filename) and post it in the issue.'],
+  voteLink:['去 Issue #1 投票 ↗','Vote on Issue #1 ↗'],
+  'perm-wildcard':['检测到过宽的 Agent 权限放行。请收敛到具体子命令或目录白名单，避免通配符自动放行。','Overly broad agent permission detected. Narrow permissions to specific subcommands or paths instead of wildcard auto-allow.'],
+  'mdc-always-apply':['规则设置了 alwaysApply: true 且未限定范围或篇幅较长，会在每轮对话重复注入。建议改用 globs 按需触发。','alwaysApply: true is enabled without scoped globs or on a long rule file, reloading every turn. Prefer globs for on-demand loading.'],
   brand:['Agent 体检仪','Agent config audit'],
   privacy:['100% 本地离线计算 · 0 网络请求','100% Local & Offline · Zero Network Requests'],
   title:['给 AI 编程指令做个体检','Audit your AI coding instructions'],
@@ -56,6 +65,14 @@ const t = key => copyText[key][language];
 const number = value => value.toLocaleString(language ? 'en-US' : 'zh-CN');
 const percent = value => value.toFixed(1) + '%';
 const displayFile = () => fileName || report.type;
+const packs = [
+  ['A','Claude Code + MCP',['Claude Code + MCP 安全与精简包','Claude Code + MCP security & lean pack'],
+    ['最小权限 settings.json 白名单 / 锁版本 mcp.json 模板 / 低冗余 CLAUDE.md 结构','Least-privilege settings.json allowlist / pinned mcp.json template / lean CLAUDE.md structure']],
+  ['B','Cursor + Monorepo',['Cursor + Monorepo 规则拆分包','Cursor + Monorepo rules pack'],
+    ['按 globs 触发的 .mdc 拆分模板 / 全局上下文护栏 / 多包测试边界','Glob-scoped .mdc templates / global context guardrails / multi-package test boundaries']],
+  ['C','Codex + team review & CI',['Codex + 团队评审与 CI 规范包','Codex + team review & CI pack'],
+    ['目录可写边界清单 / 可复现构建与测试命令 / 禁自动 commit 与 push 护栏','Writable directory boundaries / reproducible build and test commands / guardrails against automatic commits and pushes']],
+];
 function node(tag, value, className) {
   const element = document.createElement(tag);
   if (value !== undefined) element.textContent = value;
@@ -69,7 +86,7 @@ function action(label, handler) {
   return button;
 }
 
-for (const [value,label] of [['auto',''], ...['AGENTS.md','CLAUDE.md','DESIGN.md','.cursorrules','SKILL.md','mcp.json'].map(type => [type,type])]) {
+for (const [value,label] of [['auto',''], ...['AGENTS.md','CLAUDE.md','DESIGN.md','.cursorrules','SKILL.md','mcp.json','settings.json'].map(type => [type,type]), ['*.mdc','.cursor/rules/*.mdc']]) {
   const option = node('option',label);
   option.value = value;
   el('type').append(option);
@@ -114,6 +131,42 @@ const tokenCount = count => number(count)+' '+(language ? (count === 1 ? 'token'
 function findingsCount() {
   const warnings = language && report.warning !== 1 ? 'Warnings' : t('warning');
   return number(report.critical) + ' ' + t('critical') + ' / ' + number(report.warning) + ' ' + warnings;
+}
+const health = () => report.overall+'/100 ('+report.grade+')';
+function markdownSummary() {
+  const code = value => '\x60'+value+'\x60';
+  const tokens = code(number(report.tokens)+' → '+tokenCount(report.afterTokens));
+  const url = 'https://yaoleicheng.github.io/promptdiet/';
+  return (language ? [
+    'PromptDiet local audit summary (zero upload)',
+    '- Type: '+code(report.type)+' | Health: '+code(health()),
+    '- Lean diff: '+tokens+' ('+code(percent(report.savings))+' saved) | Findings: '+code(findingsCount()),
+    '- Offline audit: '+url,
+  ] : [
+    'PromptDiet 本地体检摘要（0 上传）',
+    '- 类型：'+code(report.type)+'｜健康分：'+code(health()),
+    '- 精简对照：'+tokens+'（节省 '+code(percent(report.savings))+'）｜诊断：'+code(findingsCount()),
+    '- 在线离线体检：'+url,
+  ]).join('\n');
+}
+function renderVotes() {
+  el('vote-grid').replaceChildren(...packs.map(([id,shortName,title,details]) => {
+    const card = node('article',undefined,'template vote-card');
+    const copy = action(language ? 'Copy vote '+id : '复制 '+id+' 投票摘要',() => {
+      const audit = el('editor').value.trim() ? 'local audit: '+report.type+', '+health() : 'rule pack poll';
+      clipboard('Vote '+id+' ('+shortName+') — PromptDiet '+audit);
+    });
+    copy.dataset.vote = id;
+    const link = node('a',t('voteLink'),'static-link vote-link');
+    link.href = 'https://github.com/YaoleiCheng/promptdiet/issues/1';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.dataset.voteLink = id;
+    const controls = node('div',undefined,'actions');
+    controls.append(copy,link);
+    card.append(node('h3',id+' · '+title[language]),node('p',details[language],'hint'),controls);
+    return card;
+  }));
 }
 function renderResults() {
   const result = el('results');
@@ -186,6 +239,8 @@ function render() {
   el('type').options[0].textContent = t('auto');
   const empty = !el('editor').value.trim();
   el('optimize').disabled = empty || !report.canOptimize;
+  el('clear').disabled = !el('editor').value;
+  el('demo-banner').hidden = activeSample === -1;
   el('share').disabled = empty;
   el('feedback').disabled = empty;
   el('preview').hidden = !hasCard;
@@ -253,13 +308,16 @@ function download(url,name) {
 }
 async function readFile(file) {
   if (!file) return;
+  activeSample = -1;
+  el('demo-banner').hidden = true;
+  renderChoices();
   const ticket = ++revision;
   try {
     const text = await file.text();
     if (ticket === revision) load(text.replace(/^\uFEFF/,''),file.name);
   } catch { if (ticket === revision) status('readFailed'); }
 }
-el('language').onclick = () => { language = 1-language; render(); };
+el('language').onclick = () => { language = 1-language; render(); renderVotes(); };
 el('editor').addEventListener('input',() => {
   revision++;
   if (activeSample !== -1) fileName = '';
@@ -268,6 +326,7 @@ el('editor').addEventListener('input',() => {
 });
 el('type').onchange = update;
 el('pick').onclick = () => el('file').click();
+el('clear').onclick = () => { load(''); el('editor').focus(); };
 el('file').onchange = () => { readFile(el('file').files[0]); el('file').value = ''; };
 const drop = document.querySelector('.input-panel');
 drop.addEventListener('dragover',event => {
@@ -284,11 +343,14 @@ drop.addEventListener('drop',event => {
 });
 el('optimize').onclick = () => { optimized = true; renderComparison(); };
 el('copy').onclick = () => clipboard(report.optimized);
+el('copy-md').onclick = () => clipboard(markdownSummary());
 el('download').onclick = () => {
-  const isJson = report.type === 'mcp.json';
-  const name = displayFile().replace(/\.[^.]+$/,'') || 'config';
+  const isJson = isJsonType(report.type);
+  const extension = isJson ? 'json' : report.type === '*.mdc' ? 'mdc' : 'md';
+  const sourceName = fileName || (report.type === '*.mdc' ? 'cursor-rule' : report.type);
+  const name = sourceName.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'').trim() || 'config';
   const url = URL.createObjectURL(new Blob([report.optimized],{type:isJson?'application/json':'text/markdown'}));
-  download(url,name+'.lean.'+(isJson?'json':'md'));
+  download(url,name+'.lean.'+extension);
   setTimeout(() => URL.revokeObjectURL(url),1000);
 };
 el('share').onclick = () => { hasCard = true; render(); };
@@ -298,4 +360,5 @@ el('feedback').onclick = () => clipboard([
   ...Object.entries(report.dimensions).map(([key,value]) => t(key)+' '+value),
   t('tokens')+' '+number(report.tokens),findingsCount(),
 ].join('\n'));
-update();
+load(samples[0].text,samples[0].type,0);
+renderVotes();

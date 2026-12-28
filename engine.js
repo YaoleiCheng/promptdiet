@@ -1,5 +1,20 @@
 const types = ['AGENTS.md','CLAUDE.md','DESIGN.md','.cursorrules','SKILL.md','mcp.json'];
+export const isJsonType = type => type === 'mcp.json' || type === 'settings.json';
+const frontmatter = text => text.match(/(?<![\s\S])(?:\uFEFF)?[ \t]*---[ \t]*\r?\n([\s\S]*?)^[ \t]*---[ \t]*\r?$/m)?.[1] ?? '';
+const broadPermissions = new Set([
+  '*','Bash(*)','Bash(rm -rf*)','Bash(rm -rf *)','Bash(curl *)','Bash(curl*)',
+  'Bash(wget *)','Bash(git push*)','Bash(sudo *)','Edit(*)','Write(*)',
+]);
 export function detectType(text, name = '') {
+  const file = name.split(/[\\/]/).at(-1).toLowerCase();
+  if (/^settings(?:\.local)?\.json$/.test(file)) return 'settings.json';
+  if (file.endsWith('.mdc') || /^[ \t]*(?:alwaysApply|globs)[ \t]*:/im.test(frontmatter(text))) return '*.mdc';
+  if (/^\s*\{/.test(text)) {
+    try {
+      const root = JSON.parse(text.replace(/^\uFEFF/,''));
+      if (Object.hasOwn(root,'permissions') || Object.hasOwn(root,'hooks')) return 'settings.json';
+    } catch { /* analyze reports invalid JSON. */ }
+  }
   return types.find(type => type.toLowerCase() === name.toLowerCase())
     || (/^\s*\{/.test(text) ? 'mcp.json' : null)
     || types.find(type => new RegExp('^#+\\s*' + type.split('.')[0] + '\\b', 'i').test(text.trim()) && type !== '.cursorrules')
@@ -127,7 +142,7 @@ function isUnpinned(command, value) {
     (command === 'uvx' && /==(?:\d+\.)+\d+$/.test(value)));
 }
 
-function jsonSecurity(text, add) {
+function jsonSecurity(text, add, settings) {
   const tokens = /"(?:\\.|[^"\\])*"|[{}\[\]:,]|-?\d[\d.eE+-]*|true|false|null/g;
   const starts = [0, ...Array.from(text.matchAll(/\n/g), match => match.index + 1)];
   const lineAt = offset => {
@@ -169,6 +184,8 @@ function jsonSecurity(text, add) {
     const object = token === '{';
     if (token === '[' || object) {
       const frame = {object};
+      if (settings && object && frames.length === 1 && key === 'permissions') frame.permissions = true;
+      if (parent?.permissions && key === 'allow' && !object) frame.permissionAllow = true;
       if (object && frames.length === 1 && key === 'mcpServers') frame.servers = true;
       if (object && parent?.servers) frame.fields = Object.create(null);
       if (parent?.fields && key === 'args') parent.fields.args = object ? undefined : (frame.args = []);
@@ -182,6 +199,10 @@ function jsonSecurity(text, add) {
     if (parent?.fields && key === 'args') parent.fields.args = undefined;
     if (parent?.args) parent.args.push({value:typeof value === 'string' ? value : '--',line});
     if (typeof value === 'string') {
+      if ((parent?.permissionAllow && broadPermissions.has(value.trim())) ||
+          (parent?.permissions && key === 'defaultMode' && ['bypassPermissions','dontAsk'].includes(value))) {
+        add('perm-wildcard','critical',line);
+      }
       if (/^command$/i.test(key) && /^(?:bash|sh|zsh|cmd|cmd\.exe|powershell|pwsh)$/i.test(value)) add('mcp-shell','critical',line);
       for (const [url] of value.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
         let endpoint;
@@ -198,7 +219,7 @@ export function analyze(text, type = detectType(text)) {
   const lines = text.split(/\r?\n/), findings = [], instructions = [], masked = [], output = [];
   const seen = new Map(), related = [];
   const add = (id,severity,line,detail={}) => findings.push({id,severity,line,...detail});
-  const json = type === 'mcp.json';
+  const json = isJsonType(type);
   const securityKeys = new Set();
   const addSecurity = (id,severity,line,detail) => {
     const key = id+':'+line;
@@ -246,7 +267,7 @@ export function analyze(text, type = detectType(text)) {
       add(kind,'critical',number,{snippet:kind === 'secret' ? '[REDACTED SECRET]' : '[REDACTED LOCAL PATH]'});
     }
     masked.push(replace(raw,matches,'mask'));
-    if (type === 'mcp.json') {
+    if (json) {
       output.push(replace(raw,matches,'json'));
       continue;
     }
@@ -287,12 +308,12 @@ export function analyze(text, type = detectType(text)) {
   if (fence && (lines.length-fence.line > 25 || fence.tokens > 400)) add('code','warning',fence.line);
   let optimized = '';
   let canOptimize = true;
-  if (type === 'mcp.json') {
+  if (json) {
     const jsonSource = text.replace(/^\uFEFF/,'');
     try { JSON.parse(jsonSource); }
     catch (error) { add('json','critical',jsonLine(text,error)); canOptimize = false; }
     if (canOptimize) {
-      jsonSecurity(jsonSource,addSecurity);
+      jsonSecurity(jsonSource,addSecurity,type === 'settings.json');
       const candidate = output.join('\n').trim();
       try {
         optimized = candidate.replace(/"(?:\\.|[^"\\])*"|[ \t\r\n]+/g,match => match.startsWith('"') ? match : '');
@@ -318,12 +339,22 @@ export function analyze(text, type = detectType(text)) {
     if (!/(?:do not|never|禁止|不要|不得|must not)/i.test(rules)) add('guardrails','info',null);
   }
   const tokens = estimateTokens(text), afterTokens = estimateTokens(optimized);
+  if (type === '*.mdc') {
+    const header = frontmatter(text);
+    const always = header.match(/^[ \t]*alwaysApply[ \t]*:[ \t]*true[ \t]*(?:#[^\r\n]*)?\r?$/im);
+    const globs = header.match(/^[ \t]*globs[ \t]*:[ \t]*([^\r\n]*)(?:\r?\n((?:[ \t]*-[ \t]+[^\r\n]+(?:\r?\n|$))+))?/im);
+    const scope = globs?.[1].split(/\s+#|^#/)[0].trim();
+    const scoped = (scope && !/^(?:null|~|''|""|\[\s*\])$/i.test(scope)) || globs?.[2];
+    if (always && (tokens >= 250 || !scoped)) {
+      add('mdc-always-apply','warning',header.slice(0,always.index).split('\n').length + 1);
+    }
+  }
   const count = (...ids) => findings.filter(item => ids.includes(item.id)).length;
   const score = value => Math.max(0,value);
   const dimensions = {
-    brevity:score(100-count('duplicate','filler')*8-count('paragraph','code')*15-Math.min(25,Math.floor(tokens/500))),
+    brevity:score(100-count('mdc-always-apply')*10-count('duplicate','filler')*8-count('paragraph','code')*15-Math.min(25,Math.floor(tokens/500))),
     security:score(100-count('secret')*38-count('path')*17-count('mcp-unpinned')*12
-      -count('mcp-shell','mcp-remote-http')*28-count('mcp-remote')*10-count('mcp-poisoning')*35),
+      -count('mcp-shell','mcp-remote-http','perm-wildcard')*28-count('mcp-remote')*10-count('mcp-poisoning')*35),
     consistency:score(100-count('conflict')*24),
     actionability:score(100-count('commands','scope','guardrails')*18-count('json','json-redaction')*85),
   };

@@ -32,10 +32,11 @@
   </section>
   <div class="workbench">
     <section class="panel input-panel" aria-labelledby="input-title">
-      <div class="panel-head"><h2 id="input-title" data-i="input"></h2><button id="pick" class="small" data-i="pick"></button><input type="file" id="file" hidden></div>
+      <div class="panel-head"><h2 id="input-title" data-i="input"></h2><div class="input-actions"><button id="pick" class="small" data-i="pick"></button><button id="clear" class="small" data-i="clear" disabled></button></div><input type="file" id="file" hidden></div>
       <div class="field-row"><label for="type" data-i="type"></label><select id="type"></select></div>
       <label for="editor" class="sr-only" data-i="input"></label><textarea id="editor" spellcheck="false"></textarea>
       <div class="hint" data-i="drop"></div>
+      <p id="demo-banner" data-i="demo" hidden></p>
       <div class="samples"><h3 data-i="samples"></h3><div id="samples" class="sample-list"></div></div>
     </section>
     <section class="panel result" aria-labelledby="result-title">
@@ -49,7 +50,8 @@
       <div id="comparison" hidden>
         <p id="compare-stats" class="hint"></p>
         <div class="compare-grid"><div><h3 data-i="before"></h3><pre id="before"></pre></div><div><h3 data-i="after"></h3><pre id="after"></pre></div></div>
-        <div class="actions"><button id="copy" data-i="copy"></button><button id="download" data-i="saveConfig"></button></div>
+        <div class="actions"><button id="copy" data-i="copy"></button><button id="download" data-i="saveConfig"></button><button id="copy-md" data-i="copyMarkdown"></button></div>
+        <p class="opt-cta"><a class="static-link" href="#vote-packs" data-i="optCta"></a></p>
       </div>
       <p id="opt-hint" class="hint" data-i="optHint"></p>
     </section>
@@ -65,6 +67,11 @@
       <a class="static-link" href="https://github.com/YaoleiCheng/promptdiet/issues/1" target="_blank" rel="noopener noreferrer" data-i="rulePackFeedback"></a>
     </div>
     <div id="templates" class="template-grid"></div>
+  </section>
+  <section class="panel vote-panel" id="vote-packs" aria-labelledby="vote-title">
+    <h2 id="vote-title" data-i="voteTitle"></h2>
+    <p class="hint" data-i="voteIntro"></p>
+    <div id="vote-grid" class="template-grid vote-grid"></div>
   </section>
   <footer>
     <div>

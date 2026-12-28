@@ -12,8 +12,12 @@
   **Four MCP / Skill rule categories.** Detect unpinned packages, risky shell commands and permission bypasses, remote MCP endpoints, and hidden Unicode or suspicious prompts. Findings and comparisons mask credentials and local paths. Conflicts show both source line numbers.
 - **可审阅的一键瘦身。** 对照原稿和精简稿再导出，合法的 `mcp.json` 精简后仍是合法 JSON。分享卡在本地生成，尺寸为 1200×630 PNG。  
   **Reviewable one-click cleanup.** Compare original and optimized text before export. Valid `mcp.json` stays valid JSON. Generate a 1200×630 PNG share card locally.
-- **四个样例与三套精简模板。** 试用 `CLAUDE.md`、`mcp.json`、`SKILL.md`、`AGENTS.md`，或从模板开始。  
-  **Four examples and three starter templates.** Try `CLAUDE.md`, `mcp.json`, `SKILL.md`, or `AGENTS.md`, or start from a template.
+- **五个样例与三套精简模板。** 首屏加载 `CLAUDE.md` 演示，点击「清空」即可检查自己的配置。  
+  **Five examples and three starter templates.** The page opens with a `CLAUDE.md` demo. Click Clear to audit your own configuration.
+- **Claude 权限与 Cursor 规则。** 检查 `settings.json` 中过宽的权限和危险 Hook，并标记 `.cursor/rules/*.mdc` 中未限定范围或篇幅较长的常驻规则。  
+  **Claude permissions and Cursor rules.** Check `settings.json` for broad permissions and risky hooks. Flag long or unscoped always-applied rules in `.cursor/rules/*.mdc`.
+- **匿名 Markdown 对比摘要与规则包投票。** 一键复制类型、评分、Token 节省和诊断计数。在站内选择 A（Claude Code + MCP）、B（Cursor + Monorepo）或 C（Codex + 团队评审与 CI），复制匿名投票摘要后到 Issue #1 留言。摘要仅包含预设分类和统计数据。  
+  **Anonymous Markdown summary and rule-pack voting.** Copy the config type, score, token savings, and finding counts. Choose A (Claude Code + MCP), B (Cursor + Monorepo), or C (Codex + team review & CI), then copy an anonymous vote note and post it to Issue #1. Summaries contain only predefined categories and statistics.
 
 ## 方法与边界 / Method and limits
 
